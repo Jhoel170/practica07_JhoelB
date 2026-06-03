@@ -1,4 +1,14 @@
-﻿using System;
+﻿// *****************************************************************
+// Práctica 07
+// Jhoel Beltrán
+// Fecha de realizacion: 03/06/2026
+// Fecha de entrega: 03/06/2026
+// Resultados:
+//  * Servidor corregido: mensaje de inicio ahora indica el puerto
+//    correcto (8080). Usa Protocolo para procesar pedidos.
+// *****************************************************************
+
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -21,27 +31,32 @@ namespace Servidor
             {
                 escuchador = new TcpListener(IPAddress.Any, 8080);
                 escuchador.Start();
-                Console.WriteLine("Servidor inició en el puerto 5000...");
+                // CORRECCIÓN: el mensaje ahora indica el puerto correcto (8080)
+                Console.WriteLine("Servidor inició en el puerto 8080...");
 
                 while (true)
                 {
                     TcpClient cliente = escuchador.AcceptTcpClient();
-                    Console.WriteLine("Cliente conectado, puerto: {0}", cliente.Client.RemoteEndPoint.ToString());
+                    Console.WriteLine("Cliente conectado, puerto: {0}",
+                        cliente.Client.RemoteEndPoint.ToString());
                     Thread hiloCliente = new Thread(ManipuladorCliente);
                     hiloCliente.Start(cliente);
                 }
             }
             catch (SocketException ex)
             {
-                Console.WriteLine("Error de socket al iniciar el servidor: " +
-                    ex.Message);
+                Console.WriteLine("Error de socket al iniciar el servidor: " + ex.Message);
             }
-            finally 
+            finally
             {
                 escuchador?.Stop();
             }
         }
 
+        /// <summary>
+        /// Maneja la comunicación con un cliente en su propio hilo.
+        /// Usa Pedido.Procesar() y ResolverPedido() de la clase Protocolo.
+        /// </summary>
         private static void ManipuladorCliente(object obj)
         {
             TcpClient cliente = (TcpClient)obj;
@@ -49,26 +64,26 @@ namespace Servidor
             try
             {
                 flujo = cliente.GetStream();
-                byte[] bufferTx;
                 byte[] bufferRx = new byte[1024];
                 int bytesRx;
 
                 while ((bytesRx = flujo.Read(bufferRx, 0, bufferRx.Length)) > 0)
                 {
-                    string mensajeRx =
-                        Encoding.UTF8.GetString(bufferRx, 0, bytesRx);
-                    Pedido pedido = Pedido.Procesar(mensajeRx);
-                    Console.WriteLine("Se recibio: " + pedido);
+                    string mensajeRx = Encoding.UTF8.GetString(bufferRx, 0, bytesRx);
 
-                    string direccionCliente =
-                        cliente.Client.RemoteEndPoint.ToString();
+                    // Se procesa el mensaje como Pedido
+                    Pedido pedido = Pedido.Procesar(mensajeRx);
+                    Console.WriteLine("Se recibió: " + pedido);
+
+                    string direccionCliente = cliente.Client.RemoteEndPoint.ToString();
+
+                    // Se resuelve el pedido y se obtiene la Respuesta
                     Respuesta respuesta = ResolverPedido(pedido, direccionCliente);
                     Console.WriteLine("Se envió: " + respuesta);
 
-                    bufferTx = Encoding.UTF8.GetBytes(respuesta.ToString());
+                    byte[] bufferTx = Encoding.UTF8.GetBytes(respuesta.ToString());
                     flujo.Write(bufferTx, 0, bufferTx.Length);
                 }
-
             }
             catch (SocketException ex)
             {
@@ -81,6 +96,9 @@ namespace Servidor
             }
         }
 
+        /// <summary>
+        /// Procesa el pedido recibido y retorna una Respuesta apropiada.
+        /// </summary>
         private static Respuesta ResolverPedido(Pedido pedido, string direccionCliente)
         {
             Respuesta respuesta = new Respuesta
@@ -94,12 +112,8 @@ namespace Servidor
                         pedido.Parametros[1] == "admin20")
                     {
                         respuesta = new Random().Next(2) == 0
-                            ? new Respuesta 
-                            { Estado = "OK", 
-                                Mensaje = "ACCESO_CONCEDIDO" }
-                            : new Respuesta 
-                            { Estado = "NOK", 
-                                Mensaje = "ACCESO_NEGADO" };
+                            ? new Respuesta { Estado = "OK", Mensaje = "ACCESO_CONCEDIDO" }
+                            : new Respuesta { Estado = "NOK", Mensaje = "ACCESO_NEGADO" };
                     }
                     else
                     {
@@ -113,12 +127,12 @@ namespace Servidor
                         string modelo = pedido.Parametros[0];
                         string marca = pedido.Parametros[1];
                         string placa = pedido.Parametros[2];
+
                         if (ValidarPlaca(placa))
                         {
                             byte indicadorDia = ObtenerIndicadorDia(placa);
                             respuesta = new Respuesta
-                            { Estado = "OK", 
-                                Mensaje = $"{placa} {indicadorDia}" };
+                            { Estado = "OK", Mensaje = $"{placa} {indicadorDia}" };
                             ContadorCliente(direccionCliente);
                         }
                         else
@@ -132,8 +146,7 @@ namespace Servidor
                     if (listadoClientes.ContainsKey(direccionCliente))
                     {
                         respuesta = new Respuesta
-                        { Estado = "OK",
-                            Mensaje = listadoClientes[direccionCliente].ToString() };
+                        { Estado = "OK", Mensaje = listadoClientes[direccionCliente].ToString() };
                     }
                     else
                     {
@@ -145,47 +158,40 @@ namespace Servidor
             return respuesta;
         }
 
+        /// <summary>
+        /// Valida que la placa tenga el formato correcto: 3 letras + 4 dígitos.
+        /// </summary>
         private static bool ValidarPlaca(string placa)
         {
             return Regex.IsMatch(placa, @"^[A-Z]{3}[0-9]{4}$");
         }
 
+        /// <summary>
+        /// Retorna el indicador de día de restricción según el último dígito de la placa.
+        /// </summary>
         private static byte ObtenerIndicadorDia(string placa)
         {
             int ultimoDigito = int.Parse(placa.Substring(6, 1));
             switch (ultimoDigito)
             {
-                case 1: 
-                case 2: 
-                    return 0b00100000; // Lunes
-                case 3: 
-                case 4: 
-                    return 0b00010000; // Martes
-                case 5: 
-                case 6: 
-                    return 0b00001000; // Miércoles
-                case 7: 
-                case 8: 
-                    return 0b00000100; // Jueves
-                case 9: 
-                case 0: 
-                    return 0b00000010; // Viernes
-                default: 
-                    return 0;
+                case 1: case 2: return 0b00100000; // Lunes
+                case 3: case 4: return 0b00010000; // Martes
+                case 5: case 6: return 0b00001000; // Miércoles
+                case 7: case 8: return 0b00000100; // Jueves
+                case 9: case 0: return 0b00000010; // Viernes
+                default: return 0;
             }
         }
 
+        /// <summary>
+        /// Registra o incrementa el contador de consultas de un cliente.
+        /// </summary>
         private static void ContadorCliente(string direccionCliente)
         {
             if (listadoClientes.ContainsKey(direccionCliente))
-            {
                 listadoClientes[direccionCliente]++;
-            }
             else
-            {
                 listadoClientes[direccionCliente] = 1;
-            }
         }
-
     }
 }
